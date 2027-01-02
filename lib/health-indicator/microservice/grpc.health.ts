@@ -36,7 +36,7 @@ interface HealthCheckRequest {
  * @internal
  */
 interface HealthCheckResponse {
-  status: ServingStatus;
+  status: ServingStatus | keyof typeof ServingStatus;
 }
 
 /**
@@ -192,6 +192,9 @@ export class GRPCHealthIndicator
    *
    * https://github.com/grpc/grpc/blob/master/doc/health-checking.md
    *
+   * With `loader: { enums: String }`, the client returns status names.
+   * The result still reports a numeric `statusCode` for known statuses.
+   *
    * @param {string} key The key which will be used for the result object
    * @param {string} service The service which should be checked
    * @param {CheckGRPCOptions} [options] Configuration for the request
@@ -247,17 +250,21 @@ export class GRPCHealthIndicator
         const healthService = client.getService<GRPCHealthService>(
           settings.healthServiceName,
         );
-        const response: HealthCheckResponse = await settings.healthServiceCheck(
-          healthService,
-          service,
-        );
-        const servingStatus = ServingStatus[response.status] ?? response.status;
-        if (response.status !== ServingStatus.SERVING) {
-          throw new NotServingError(response.status, servingStatus);
+        const { status }: HealthCheckResponse =
+          await settings.healthServiceCheck(healthService, service);
+        const statusCode =
+          typeof status === 'string' ? ServingStatus[status] : status;
+        if (typeof statusCode !== 'number') {
+          // A custom check can return an unrecognized name.
+          throw new NotServingError(undefined, status);
+        }
+        const servingStatus = ServingStatus[statusCode] ?? statusCode;
+        if (statusCode !== ServingStatus.SERVING) {
+          throw new NotServingError(statusCode, servingStatus);
         }
         // A number, not `ServingStatus`: the enum is not exported, so apps
         // built with `declaration: true` could not name the result
-        return { statusCode: response.status as number, servingStatus };
+        return { statusCode: statusCode as number, servingStatus };
       })
       .withSuccessData((data) => data)
       .withFailureData(

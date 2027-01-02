@@ -5,7 +5,7 @@
  */
 export class NotServingError extends Error {
   constructor(
-    readonly statusCode: number,
+    readonly statusCode: number | undefined,
     readonly servingStatus: string | number,
   ) {
     super(`serving status: ${servingStatus}`);

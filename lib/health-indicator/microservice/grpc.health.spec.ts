@@ -240,6 +240,15 @@ describe('GRPCHealthIndicator', () => {
       });
     });
 
+    it('should keep an unknown status name from a custom check', async () => {
+      const result = await grpc.checkService<GrpcOptions>('grpc', 'test', {
+        healthServiceCheck: async () => ({ status: '1' }),
+      });
+
+      expect(result.grpc).toMatchObject({ status: 'down', servingStatus: '1' });
+      expect(result.grpc.statusCode).toBeUndefined();
+    });
+
     it('should use the custom healthServiceCheck function', async () => {
       const healthServiceCheck = vi
         .fn()
@@ -328,6 +337,28 @@ describe('GRPCHealthIndicator with a real gRPC server', () => {
       },
     });
   });
+
+  it.each([
+    ['ok', { status: 'up', statusCode: 1, servingStatus: 'SERVING' }],
+    [
+      'down',
+      {
+        status: 'down',
+        message: 'serving status: NOT_SERVING',
+        statusCode: 2,
+        servingStatus: 'NOT_SERVING',
+      },
+    ],
+  ])(
+    'should read the status of "%s" when the client loads enums as strings',
+    async (service, expected) => {
+      const result = await grpc.checkService<GrpcOptions>('grpc', service, {
+        url,
+        loader: { enums: String },
+      });
+      expect(result.grpc).toMatchObject(expected);
+    },
+  );
 
   it('should add the gRPC status code when nothing listens', async () => {
     const result = await grpc.checkService<GrpcOptions>('grpc', 'ok', {
